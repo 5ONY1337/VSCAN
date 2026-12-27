@@ -1,30 +1,10 @@
 # vscan
 
-<a href="https://github.com/5ONY1337/VSCAN/actions/workflows/build.yml"><img alt="build" src="https://img.shields.io/github/actions/workflow/status/5ONY1337/VSCAN/build.yml?style=for-the-badge&branch=main"></a>
-<a href="https://github.com/5ONY1337/VSCAN/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/5ONY1337/VSCAN?label=release&style=for-the-badge"></a>
-<a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/5ONY1337/VSCAN?style=for-the-badge"></a>
-<a href="go.mod"><img alt="go" src="https://img.shields.io/github/go-mod/go-version/5ONY1337/VSCAN?style=for-the-badge"></a>
-<a href="https://github.com/5ONY1337/VSCAN/releases/latest"><img alt="platform" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20x86-0078D6?style=for-the-badge&logo=windows"></a>
-
-<details>
-<summary>其他徽章样式（plastic 立体 / social 社交，可直接替换上面一行）</summary>
-
-**plastic**
-
 <a href="https://github.com/5ONY1337/VSCAN/actions/workflows/build.yml"><img alt="build" src="https://img.shields.io/github/actions/workflow/status/5ONY1337/VSCAN/build.yml?style=plastic&branch=main"></a>
 <a href="https://github.com/5ONY1337/VSCAN/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/5ONY1337/VSCAN?label=release&style=plastic"></a>
 <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/5ONY1337/VSCAN?style=plastic"></a>
 <a href="go.mod"><img alt="go" src="https://img.shields.io/github/go-mod/go-version/5ONY1337/VSCAN?style=plastic"></a>
 <a href="https://github.com/5ONY1337/VSCAN/releases/latest"><img alt="platform" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20x86-0078D6?style=plastic&logo=windows"></a>
-
-**social**
-
-<a href="https://github.com/5ONY1337/VSCAN/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/5ONY1337/VSCAN?style=social"></a>
-<a href="https://github.com/5ONY1337/VSCAN/forks"><img alt="forks" src="https://img.shields.io/github/forks/5ONY1337/VSCAN?style=social"></a>
-<a href="https://github.com/5ONY1337/VSCAN/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/5ONY1337/VSCAN?label=release&style=social"></a>
-<a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/5ONY1337/VSCAN?style=social"></a>
-
-</details>
 
 面向**公网资产**的 Windows 图形化漏洞扫描器。原生 Win32 界面、单文件 exe、检测内核用官方 nuclei，结果直接输出成可提交 SRC 的漏洞报告。
 
