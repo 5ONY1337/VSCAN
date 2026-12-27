@@ -4,10 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-GO120=${GO120:-/home/user/toolchains/go1.20.14/bin/go}
+GO120=${GO120:-$HOME/toolchains/go1.20.14/bin/go}
 export PATH="$(dirname "$GO120"):$PATH"
 STAMP=$(date +%Y%m%d-%H%M)
-export CGO_ENABLED=0 GOOS=windows GOPATH=${GOPATH:-/home/user/gopath}
+export CGO_ENABLED=0 GOOS=windows GOPATH=${GOPATH:-$HOME/go} GOMODCACHE=${GOMODCACHE:-$HOME/go/pkg/mod}
 
 mkdir -p dist
 
