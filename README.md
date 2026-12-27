@@ -1,5 +1,11 @@
 # vscan
 
+[![build](https://github.com/5ONY1337/VSCAN/actions/workflows/build.yml/badge.svg)](https://github.com/5ONY1337/VSCAN/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/5ONY1337/VSCAN?label=release)](https://github.com/5ONY1337/VSCAN/releases/latest)
+[![license](https://img.shields.io/github/license/5ONY1337/VSCAN)](LICENSE)
+[![go](https://img.shields.io/github/go-mod/go-version/5ONY1337/VSCAN)](go.mod)
+[![platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20x86-0078D6?logo=windows)](https://github.com/5ONY1337/VSCAN/releases/latest)
+
 面向**公网资产**的 Windows 图形化漏洞扫描器。原生 Win32 界面、单文件 exe、检测内核用官方 nuclei，结果直接输出成可提交 SRC 的漏洞报告。
 
 > 仅限授权范围内使用。开始前请确认你对目标有书面授权，见 [SECURITY.md](SECURITY.md)。
