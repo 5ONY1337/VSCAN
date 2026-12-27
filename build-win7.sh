@@ -12,7 +12,7 @@ export CGO_ENABLED=0 GOOS=windows GOPATH=${GOPATH:-/home/user/gopath}
 mkdir -p dist
 
 echo "[1/4] 生成 amd64 资源（Win7 版 manifest：无 2016 DPI 节点）"
-./versioninfo.sh amd64-win7
+bash ./versioninfo.sh amd64-win7
 
 echo "[2/4] 编译 Win7 x64"
 GOARCH=amd64 "$GO120" build -trimpath \
@@ -20,7 +20,7 @@ GOARCH=amd64 "$GO120" build -trimpath \
   -o dist/vscan-win7-amd64.exe .
 
 echo "[3/4] 生成 386 资源并编译 Win7 x86"
-./versioninfo.sh 386
+bash ./versioninfo.sh 386
 GOARCH=386 "$GO120" build -trimpath \
   -ldflags "-s -w -H=windowsgui -X main.buildStamp=$STAMP" \
   -o dist/vscan-win7-386.exe .
