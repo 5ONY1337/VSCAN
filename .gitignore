@@ -1,25 +1,14 @@
-# If you prefer the allow list template instead of the deny list, see community template:
-# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
-#
-# Binaries for programs and plugins
+# 构建产物
+dist/
 *.exe
-*.exe~
-*.dll
-*.so
-*.dylib
+*.syso
+*.pfx
+*.cer
 
-# Test binary, built with `go test -c`
-*.test
+# 运行数据（含扫描结果，绝不入库）
+data/
+reports/
 
-# Output of the go coverage tool, specifically when used with LiteIDE
-*.out
-
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
-# Go workspace file
-go.work
-go.work.sum
-
-# env file
-.env
+# 工具链
+vendor/
+*.log

@@ -1,0 +1,62 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go 1.23 (Win10/11 主线)
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Install goversioninfo
+        run: go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.4.0
+
+      - name: Build main (amd64)
+        run: bash build.sh
+
+      - name: Fetch Go 1.20.14 (Win7 兼容线)
+        run: |
+          curl -sSL -o /tmp/go120.tar.gz https://go.dev/dl/go1.20.14.linux-amd64.tar.gz
+          mkdir -p /tmp/go120
+          tar -xzf /tmp/go120.tar.gz -C /tmp/go120 --strip-components=1
+
+      - name: Build Win7 (amd64 + 386)
+        env:
+          GO120: /tmp/go120/bin/go
+          GVI: ${{ github.workspace }}/$(go env GOPATH)/bin/goversioninfo
+        run: |
+          export GVI="$(go env GOPATH)/bin/goversioninfo"
+          bash build-win7.sh
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum *.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vscan-windows
+          path: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
