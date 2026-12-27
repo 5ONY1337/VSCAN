@@ -7,7 +7,11 @@ cd "$(dirname "$0")"
 GO120=${GO120:-/home/user/toolchains/go1.20.14/bin/go}
 export PATH="$(dirname "$GO120"):$PATH"
 STAMP=$(date +%Y%m%d-%H%M)
-export CGO_ENABLED=0 GOOS=windows GOPATH=${GOPATH:-/home/user/gopath}
+# GOPATH 优先沿用环境变量，其次 HOME/go（CI 与本地都能用），最后才回落到开发机路径
+export GOPATH=${GOPATH:-${HOME:-/home/user}/go}
+export GOMODCACHE="$GOPATH/pkg/mod"
+mkdir -p "$GOMODCACHE"
+export CGO_ENABLED=0 GOOS=windows
 
 mkdir -p dist
 
