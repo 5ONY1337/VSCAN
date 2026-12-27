@@ -194,14 +194,15 @@ func extractBinary(zipPath, dst string) error {
 // ---------- 扫描 ----------
 
 type NucleiRunOptions struct {
-	TimeoutSec  int
-	RateLimit   int
-	Concurrency int
-	ExcludeTags string
-	IncludeInfo bool
-	Severity    string
-	Tags        string
-	Headers     []string
+	TimeoutSec   int
+	RateLimit    int
+	Concurrency  int
+	ExcludeTags  string
+	IncludeInfo  bool
+	Severity     string
+	Tags         string
+	Headers      []string
+	TemplateDirs []string // 额外的模板目录（用户自定义 / 第三方转换产物）
 }
 
 type BatchProgress struct {
@@ -214,16 +215,17 @@ type BatchProgress struct {
 }
 
 type nucleiJSON struct {
-	TemplateID  string `json:"template-id"`
-	MatcherName string `json:"matcher-name"`
-	Type        string `json:"type"`
-	Host        string `json:"host"`
-	MatchedAt   string `json:"matched-at"`
-	IP          string `json:"ip"`
-	CurlCommand string `json:"curl-command"`
-	Request     string `json:"request"`
-	Response    string `json:"response"`
-	Info        struct {
+	TemplateID   string `json:"template-id"`
+	MatcherName  string `json:"matcher-name"`
+	Type         string `json:"type"`
+	Host         string `json:"host"`
+	MatchedAt    string `json:"matched-at"`
+	IP           string `json:"ip"`
+	CurlCommand  string `json:"curl-command"`
+	TemplatePath string `json:"template-path"`
+	Request      string `json:"request"`
+	Response     string `json:"response"`
+	Info         struct {
 		Name           string   `json:"name"`
 		Severity       string   `json:"severity"`
 		Tags           []string `json:"tags"`
@@ -274,6 +276,11 @@ func (n *Nuclei) ScanBatch(ctx context.Context, targets []string, listFile strin
 	}
 	if n.TemplatesReady() {
 		args = append(args, "-t", n.TemplateDir)
+	}
+	for _, d := range opt.TemplateDirs {
+		if strings.TrimSpace(d) != "" {
+			args = append(args, "-t", d)
+		}
 	}
 	if opt.ExcludeTags != "" {
 		args = append(args, "-etags", opt.ExcludeTags)
@@ -353,7 +360,9 @@ func (n *Nuclei) ScanBatch(ctx context.Context, targets []string, listFile strin
 			continue
 		}
 		if onFinding != nil {
-			onFinding(toFinding(r, ""))
+			f := toFinding(r, "")
+			f.Source = classifySource(r.TemplatePath, n.TemplateDir, opt.TemplateDirs)
+			onFinding(f)
 		}
 	}
 	wg.Wait()
@@ -445,4 +454,22 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "\n…(截断)"
+}
+
+// classifySource 根据模板落盘路径判断结果来自内置库还是用户/第三方模板
+func classifySource(tplPath, builtinDir string, extraDirs []string) string {
+	p := filepath.ToSlash(strings.TrimSpace(tplPath))
+	if p == "" {
+		return ""
+	}
+	for _, d := range extraDirs {
+		base := filepath.ToSlash(strings.TrimSpace(d))
+		if base != "" && strings.HasPrefix(p, base) {
+			return "自定义模板"
+		}
+	}
+	if builtinDir != "" && strings.HasPrefix(p, filepath.ToSlash(builtinDir)) {
+		return "内置模板"
+	}
+	return ""
 }

@@ -93,6 +93,15 @@ func quoteArgs(args []string) string {
 	return strings.Join(parts, " ")
 }
 
+// openWithShell 用系统默认程序打开目录或文件
+func openWithShell(target string) {
+	p, err := windows.UTF16PtrFromString(target)
+	if err != nil {
+		return
+	}
+	procShellExecuteW.Call(0, 0, uintptr(unsafe.Pointer(p)), 0, 0, 1)
+}
+
 // ResolveDataDir exe 同级 data 优先，不可写则回落 %ProgramData%\vscan\data
 func ResolveDataDir(exeDir string) (string, bool) {
 	primary := filepath.Join(exeDir, "data")

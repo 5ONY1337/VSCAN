@@ -32,6 +32,15 @@ func main() {
 			Request:  "GET /backup/ HTTP/1.1\r\nHost: files.example.com:8080\r\n\r\n",
 		},
 	}
+	in = append(in, scan.Finding{
+		Severity: "中危", Title: "管理后台直接暴露（示例）", Category: "自建库,panel,exposure",
+		URL: "http://127.0.0.1:18099/admin/", CVSS: 5.5, State: "确认", TemplateID: "vdb:demo-admin-page",
+		Score: 38.5, Source: "自建库：own.json",
+		Description: "命中用户/第三方漏洞库条目 demo-admin-page（来源 own.json）。判定依据：响应状态码 = 200；响应体包含：后台管理",
+		Remediation: "管理后台限制来源 IP，加二次认证，改默认路径。",
+		Request:     "GET /admin/ HTTP/1.1\r\nHost: 127.0.0.1:18099\r\n\r\n",
+		Response:    "HTTP/1.0 200 OK\r\nServer: SimpleHTTP/0.6\r\n\r\n<html><title>后台管理</title>",
+	})
 	out, files, err, warns := report.Write(dir, in, report.Formats{HTML: true, PDF: true, DOCX: true, TXT: true, JSON: true}, true, false)
 	fmt.Println("outDir:", out)
 	fmt.Println("files:", files)

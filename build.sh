@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 mkdir -p dist
 
 echo "[1/3] 生成资源（版本信息 + 图标 + manifest）"
-bash ./versioninfo.sh amd64
+./versioninfo.sh amd64
 
 echo "[2/3] 交叉编译 Win64"
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \

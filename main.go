@@ -8,7 +8,7 @@ import (
 	"github.com/lxn/walk"
 )
 
-const appVersion = "0.8.0"
+const appVersion = "0.9.0"
 
 func hasArg(name string) bool {
 	for _, a := range os.Args[1:] {

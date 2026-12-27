@@ -11,6 +11,7 @@ import (
 // 六段式复现视图：概述 / 前置条件 / 请求 / 响应 / 判定依据 / 复现步骤 / 修复建议 / 参考
 type ReproView struct {
 	Title, Severity, State, Category, Asset, CVE, TemplateID string
+	Source                                                   string
 	CVSS, EPSS, Score                                        float64
 	KEV                                                      bool
 	Desc                                                     string
@@ -30,7 +31,7 @@ var snippetKeyRe = regexp.MustCompile(`(?i)(<title>[^<]{0,120}</title>|root:|uid
 func BuildRepro(f scan.Finding) ReproView {
 	v := ReproView{
 		Title: f.Title, Severity: f.Severity, State: f.State, Category: f.Category,
-		Asset: f.URL, CVE: f.CVE, TemplateID: f.TemplateID,
+		Asset: f.URL, CVE: f.CVE, TemplateID: f.TemplateID, Source: f.Source,
 		CVSS: f.CVSS, EPSS: f.EPSS, Score: f.Score, KEV: f.KEV,
 		Desc: strings.TrimSpace(f.Description),
 	}
@@ -71,7 +72,15 @@ func BuildRepro(f scan.Finding) ReproView {
 	}
 
 	// 四、判定依据
-	v.Judge = append(v.Judge, fmt.Sprintf("模板 %s 的响应匹配器命中，非仅凭指纹猜测。", v.TemplateID))
+	if strings.HasPrefix(v.TemplateID, "vdb:") {
+		v.Judge = append(v.Judge, fmt.Sprintf("命中自建/第三方漏洞库条目 %s，判定依据来自实际响应内容（请求与响应原文见下）。",
+			strings.TrimPrefix(v.TemplateID, "vdb:")))
+	} else {
+		v.Judge = append(v.Judge, fmt.Sprintf("模板 %s 的响应匹配器命中，非仅凭指纹猜测。", v.TemplateID))
+	}
+	if v.Source != "" {
+		v.Judge = append(v.Judge, "结果来源："+v.Source)
+	}
 	if v.CVE != "" {
 		v.Judge = append(v.Judge, "关联编号："+v.CVE)
 	}

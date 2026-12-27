@@ -1,5 +1,29 @@
 # 更新日志
 
+## v0.9.0
+
+本版只出 Win10/11 完整版；Win7 / Win8 兼容线冻结在 v0.8.0。
+
+### 新增：可接入用户自己的 / 第三方漏洞库
+- “漏洞库”页：自定义 nuclei 模板来源（目录、文件）、自建库来源、远程库源、扫描开关，全部落盘到 `data/vdb/config.json`
+- 自定义模板作为额外 `-t` 传给 nuclei，与内置模板并行；结果按模板路径标注来源
+- 第三方 POC 导入：识别 nuclei / xray / afrog 三种 YAML，xray 与 afrog 自动转 nuclei raw http 模板，转换失败会给出原因而不是静默丢弃
+- 只有状态码判定（`response.status == 200`）的 POC 一律跳过，避免整站误报
+- 自建漏洞库：JSON / YAML / JSONL，条件支持 path / status / body_contains / body_regex / header_regex / title_regex / server_regex
+- 自建库被动匹配：每个 HTTP 服务按条目发单次 GET（可限流），命中带请求/响应原文作为复现证据；状态码 + 内容证据判确认，仅内容证据判疑似
+- 远程 / 第三方库源：任意 http/https 库文件，一键同步，只读拉取，解析失败自动丢弃并说明原因
+- 快速模式标签白名单加入 `imported`，导入的模板不会被深度过滤掉
+
+### 结果与报告
+- Finding 增加来源字段；结果表新增“来源”列；TXT / HTML / DOCX / PDF / JSON 报告均标注来源
+- 自建库条目的判定依据改为“实际响应内容命中”，不再是模板匹配措辞
+
+### 工程
+- 新增 `internal/vdb` 包：条目加载、条件匹配、POC 转换、远程同步、配置持久化
+- 新增单元测试：库加载与非法条目拒绝、对本地 HTTP 服务的命中断言、xray/afrog 转换与“仅状态码跳过”
+- 自检工具新增 `vdb <dir>` 与 `import <src> <out>` 子命令
+- CI 发布附件收敛为完整版 exe + SHA256SUMS，Win7 产物仅作为构建校验
+
 ## v0.8.0
 
 首个可公开发布版本。功能按里程碑累积：

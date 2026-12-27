@@ -77,6 +77,9 @@ func PlainText(findings []scan.Finding, masked bool) string {
 		b.WriteString(fmt.Sprintf("  风险分  ：%.1f / 100\n", v.Score))
 		b.WriteString(fmt.Sprintf("  危害等级：%s    确认状态：%s\n", v.Severity, v.State))
 		b.WriteString(fmt.Sprintf("  漏洞类型：%s\n", v.Category))
+		if v.Source != "" {
+			b.WriteString(fmt.Sprintf("  结果来源：%s\n", v.Source))
+		}
 		b.WriteString(fmt.Sprintf("  影响资产：%s\n", v.Asset))
 		if v.CVE != "" {
 			b.WriteString(fmt.Sprintf("  关联编号：%s\n", v.CVE))
@@ -142,6 +145,7 @@ func HTML(findings []scan.Finding, masked bool) string {
 		for _, kv := range [][2]string{
 			{"危害等级", v.Severity}, {"风险分", fmt.Sprintf("%.1f / 100", v.Score)},
 			{"确认状态", v.State}, {"漏洞类型", v.Category}, {"影响资产", v.Asset},
+			{"结果来源", v.Source},
 			{"关联编号", valueOr(v.CVE, "无")}, {"CVSS", fmt.Sprintf("%.1f", v.CVSS)},
 			{"EPSS", epssText(v.EPSS)}, {"在野利用", map[bool]string{true: "是（CISA KEV）", false: "未收录"}[v.KEV]},
 			{"模板 ID", v.TemplateID},

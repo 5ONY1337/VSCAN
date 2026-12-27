@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"vscan/internal/oast"
+	"vscan/internal/vdb"
 )
 
 // M2 引擎：资产展开 → 端口探测 → 服务指纹 → nuclei 模板检测
@@ -33,6 +34,7 @@ type Finding struct {
 	Score       float64
 	EPSS        float64
 	KEV         bool
+	Source      string // 结果来源：内置模板 / 自定义模板 / 自建库 / 远程库
 }
 
 type Options struct {
@@ -55,6 +57,12 @@ type Options struct {
 	OASTDNS     bool
 
 	LegacyOS bool // Win7/8：nuclei 内核不可用，只做资产发现
+
+	// 用户自己的 / 第三方漏洞库
+	UserTemplateDirs []string // 额外 nuclei 模板目录
+	VDBEnabled       bool     // 扫描时是否跑自建库被动匹配
+	VDBDirs          []string // 自建库 / 远程库目录
+	VDBMaxProbes     int      // 每个 HTTP 服务最多发多少探测请求
 }
 
 func (o Options) validate() error {
@@ -80,6 +88,7 @@ const (
 	PhaseExpand      = "资产展开"
 	PhasePort        = "端口探测"
 	PhaseFingerprint = "服务指纹"
+	PhaseVDB         = "漏洞库匹配"
 	PhaseNuclei      = "漏洞检测"
 	PhaseFinish      = "收尾"
 )
@@ -306,6 +315,62 @@ func (e *Engine) Run(emit func(Event), stop <-chan struct{}) {
 		}
 	}
 
+	// ---------- 4.5 自建 / 第三方漏洞库匹配 ----------
+	var hitMu sync.Mutex
+	var collected []Finding
+	if opts.VDBEnabled && len(opts.VDBDirs) > 0 {
+		phase(PhaseVDB, 66)
+		lib := vdb.LoadDirs(opts.VDBDirs)
+		for _, w := range lib.Warnings {
+			say("  库警告：%s", w)
+		}
+		if len(lib.Entries) == 0 {
+			say("漏洞库没有解析出可用条目，本次跳过库匹配")
+		} else {
+			m := vdb.Compile(lib)
+			maxProbes := opts.VDBMaxProbes
+			if maxProbes <= 0 {
+				maxProbes = 200
+			}
+			say("漏洞库就绪：%d 条，开始对 %d 个 HTTP 服务做被动匹配（每服务最多 %d 个请求）",
+				len(lib.Entries), len(urls), maxProbes)
+			headers := authHeaderMap(opts.Auth)
+			conc := 8
+			vdbSem := make(chan struct{}, conc)
+			var vdbWG sync.WaitGroup
+			doneCnt := 0
+			var vdbMu sync.Mutex
+			for _, u := range urls {
+				if ctx.Err() != nil {
+					break
+				}
+				vdbSem <- struct{}{}
+				vdbWG.Add(1)
+				go func(target string) {
+					defer vdbWG.Done()
+					defer func() { <-vdbSem }()
+					hits := m.Run(ctx, target, time.Duration(opts.TimeoutSec+2)*time.Second, headers, maxProbes)
+					if len(hits) > 0 {
+						found := vdbHitsToFindings(hits, target)
+						hitMu.Lock()
+						collected = append(collected, found...)
+						hitMu.Unlock()
+						for _, f := range found {
+							say("  库命中：%s ｜ %s", f.Title, target)
+						}
+					}
+					vdbMu.Lock()
+					doneCnt++
+					cur := doneCnt
+					vdbMu.Unlock()
+					emit(Event{Kind: "progress", Percent: 66 + cur*2/len(urls)})
+				}(u)
+			}
+			vdbWG.Wait()
+			say("库匹配完成：%d 条命中", countVDBFindings(collected))
+		}
+	}
+
 	// ---------- 5. nuclei 漏洞检测 ----------
 	phase(PhaseNuclei, 68)
 	if err := e.nuclei.EnsureBinary(); err != nil {
@@ -328,12 +393,13 @@ func (e *Engine) Run(emit func(Event), stop <-chan struct{}) {
 	stats.NucleiUsed = true
 
 	runOpt := NucleiRunOptions{
-		TimeoutSec:  opts.TimeoutSec * 10,
-		RateLimit:   opts.RateLimit,
-		Concurrency: 50,
-		ExcludeTags: "dos,fuzz,intrusive",
-		IncludeInfo: opts.IncludeInfo,
-		Headers:     opts.Auth.Lines(),
+		TimeoutSec:   opts.TimeoutSec * 10,
+		RateLimit:    opts.RateLimit,
+		Concurrency:  50,
+		ExcludeTags:  "dos,fuzz,intrusive",
+		IncludeInfo:  opts.IncludeInfo,
+		Headers:      opts.Auth.Lines(),
+		TemplateDirs: opts.UserTemplateDirs,
 	}
 	if opts.Auth.Enabled() {
 		say("认证已启用：%s（凭据不回显，仅随请求发送）", opts.Auth.Summary())
@@ -341,7 +407,8 @@ func (e *Engine) Run(emit func(Event), stop <-chan struct{}) {
 	switch opts.Depth {
 	case "fast":
 		runOpt.Severity = "critical,high,medium"
-		runOpt.Tags = "cve,exposure,misconfig,default-login,unauth,rce,sqli,lfi,ssrf,upload,backup,config,debug,git,svn,env,phpinfo,panel,takeover"
+		// imported：vscan 导入的第三方 POC 与用户模板，快速模式下也必须跑
+		runOpt.Tags = "cve,exposure,misconfig,default-login,unauth,rce,sqli,lfi,ssrf,upload,backup,config,debug,git,svn,env,phpinfo,panel,takeover,imported"
 		runOpt.IncludeInfo = false
 		say("扫描深度：快速（只跑 medium 及以上 + 高风险标签）")
 	case "full":
@@ -360,8 +427,6 @@ func (e *Engine) Run(emit func(Event), stop <-chan struct{}) {
 	listFile := filepath.Join(e.dataDir, "runs", time.Now().Format("20060102-150405"), "targets.txt")
 	say("模板检测：%d 个 HTTP 目标，单进程批量执行（模板只加载一次）", len(urls))
 
-	var hitMu sync.Mutex
-	var collected []Finding
 	lastPct := -1
 	err = e.nuclei.ScanBatch(ctx, urls, listFile, runOpt, func(f Finding) {
 		hitMu.Lock()
@@ -467,4 +532,88 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// authHeaderMap 把认证配置摊平成 header 映射，供库匹配请求使用
+func authHeaderMap(a Auth) map[string]string {
+	out := map[string]string{}
+	for _, line := range a.Lines() {
+		if i := strings.Index(line, ":"); i > 0 {
+			k := strings.TrimSpace(line[:i])
+			v := strings.TrimSpace(line[i+1:])
+			if k != "" {
+				out[k] = v
+			}
+		}
+	}
+	return out
+}
+
+// vdbHitsToFindings 把库命中转成统一结果结构，保留请求与响应作为复现证据
+func vdbHitsToFindings(hits []vdb.Hit, target string) []Finding {
+	out := make([]Finding, 0, len(hits))
+	for _, h := range hits {
+		source := "自建库"
+		if strings.EqualFold(h.Entry.Origin, "remote") || strings.HasPrefix(h.Entry.Source, "remote-") {
+			source = "远程库"
+		}
+		if h.Entry.Source != "" {
+			source += "：" + h.Entry.Source
+		}
+		state := "疑似"
+		hasStatus := len(h.Entry.Match.Status) > 0
+		hasContent := len(h.Entry.Match.BodyRegex) > 0 || len(h.Entry.Match.BodyContains) > 0 ||
+			len(h.Entry.Match.TitleRegex) > 0 || len(h.Entry.Match.HeaderRegex) > 0
+		if hasStatus && hasContent {
+			state = "确认"
+		}
+		cat := strings.Join(h.Entry.Tags, ",")
+		if cat == "" {
+			cat = "自建库"
+		} else {
+			cat = "自建库," + cat
+		}
+		cve := h.Entry.CVE
+		tplID := "vdb:" + h.Entry.ID
+		desc := fmt.Sprintf("命中用户/第三方漏洞库条目 %s（来源 %s）。判定依据：%s",
+			h.Entry.ID, nonEmptyStr(h.Entry.Source, "本地库"), strings.Join(h.Evidence, "；"))
+		if h.Entry.Repro != "" {
+			desc += "\n复现提示：" + h.Entry.Repro
+		}
+		out = append(out, Finding{
+			Severity:    h.Entry.Severity,
+			Category:    cat,
+			Title:       h.Entry.Name,
+			URL:         h.URL,
+			CVE:         cve,
+			CVSS:        h.Entry.CVSS,
+			State:       state,
+			TemplateID:  tplID,
+			CurlCommand: "curl -i -sS --max-time 15 '" + h.URL + "'",
+			Description: desc,
+			Remediation: h.Entry.Remediation,
+			References:  h.Entry.References,
+			Request:     h.Request,
+			Response:    h.Response,
+			Source:      source,
+		})
+	}
+	return out
+}
+
+func countVDBFindings(all []Finding) int {
+	n := 0
+	for _, f := range all {
+		if strings.HasPrefix(f.TemplateID, "vdb:") {
+			n++
+		}
+	}
+	return n
+}
+
+func nonEmptyStr(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
 }

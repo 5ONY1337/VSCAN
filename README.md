@@ -1,11 +1,5 @@
 # vscan
 
-<a href="https://github.com/5ONY1337/VSCAN/actions/workflows/build.yml"><img alt="build" src="https://img.shields.io/github/actions/workflow/status/5ONY1337/VSCAN/build.yml?style=plastic&branch=main"></a>
-<a href="https://github.com/5ONY1337/VSCAN/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/5ONY1337/VSCAN?label=release&style=plastic"></a>
-<a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/5ONY1337/VSCAN?style=plastic"></a>
-<a href="go.mod"><img alt="go" src="https://img.shields.io/github/go-mod/go-version/5ONY1337/VSCAN?style=plastic"></a>
-<a href="https://github.com/5ONY1337/VSCAN/releases/latest"><img alt="platform" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20x86-0078D6?style=plastic&logo=windows"></a>
-
 面向**公网资产**的 Windows 图形化漏洞扫描器。原生 Win32 界面、单文件 exe、检测内核用官方 nuclei，结果直接输出成可提交 SRC 的漏洞报告。
 
 > 仅限授权范围内使用。开始前请确认你对目标有书面授权，见 [SECURITY.md](SECURITY.md)。
@@ -18,6 +12,8 @@
 - **报告能交**：八段式复现流程（前置条件/请求/响应/命中片段/判定依据/步骤/修复），DOCX + PDF + HTML + TXT + JSON
 - **带外检测**：自建 OAST 回连（HTTP + 可选 DNS），抓盲 SSRF / 盲 RCE，不依赖第三方平台
 - **认证扫描**：Cookie / 自定义 Header / Basic / Bearer
+- **可接入自己的漏洞库**：支持 nuclei 模板目录、xray / afrog POC 一键转换，以及按路径与响应特征判定的自建条目（JSON / YAML / JSONL）
+- **第三方库联网同步**：把任意 http/https 上的库文件加进源列表，点“同步”即合并到本地，来源与条数可见
 - **默认管理员**：asInvoker + 运行时自提权，`--no-elevate` 可降权
 - **兼容到位**：Win10/11 主版，另有 Win7/8 兼容版（amd64 + 386）
 
@@ -26,7 +22,7 @@
 | 文件 | 适用 | 说明 |
 |---|---|---|
 | `vscan.exe` | Win10 / Win11 x64 | 功能完整 |
-| `vscan-win7-amd64.exe` | Win7 SP1 及以上 x64 | 需 KB4474419 + KB4490628；Win7 上只做资产发现 |
+| `vscan-win7-amd64.exe` | Win7 SP1 及以上 x64 | 需 KB4474419 + KB4490628；Win7 上只做资产发现；**自 v0.9.0 起 Win7 线冻结在 v0.8.0** |
 | `vscan-win7-386.exe` | 32 位 Win7 / Win8 / Win10 | 同上，并发自动降到 300 |
 
 校验：`Get-FileHash .\vscan.exe -Algorithm SHA256`，与 `SHA256SUMS.txt` 比对。
@@ -84,6 +80,56 @@
 - 收到回连即产出「盲打型漏洞」高危项，证据含来源 IP 与请求明细
 
 **注意**：目标必须能访问你填的回连地址。内网 IP 对公网目标无效。
+
+## 漏洞库（v0.9.0）
+
+三种接入方式，都在“漏洞库”页里配，配置落在 `data\vdb\config.json`。
+
+### 1. 自己的 / 第三方 nuclei 模板
+“添加目录”或“添加文件”即可，扫描时作为额外的 `-t` 传给 nuclei，与内置模板并行生效。
+目录默认 `data\vdb\templates\`。
+
+### 2. 第三方 POC 导入（xray / afrog → nuclei）
+“导入 POC 目录”或“导入 POC 压缩包”，自动识别三种格式：
+
+| 输入 | 处理 |
+|---|---|
+| nuclei 模板 | 原样拷入模板目录 |
+| xray POC（`rules: r0.request + expression`） | 抽出 method/path/headers/body 与 `expression`，转成 nuclei raw http 模板 |
+| afrog POC（`rule: r0.request + expression`） | 同上 |
+| 只有状态码判定（如 `response.status == 200`） | **跳过**，避免把正常 200 页面全判成漏洞 |
+
+转换会保留原始表达式写进 description，方便回溯；转换产物带 `imported` 标签，快速模式下也会被执行。
+
+### 3. 自建漏洞库（不依赖 nuclei 语法）
+写 JSON / YAML / JSONL 就行，“生成示例条目”会给一份可直接改的模板：
+
+```json
+[
+  {
+    "id": "demo-admin-page",
+    "name": "管理后台直接暴露（示例）",
+    "severity": "中危",
+    "tags": ["panel", "exposure"],
+    "match": {
+      "path": ["/admin"],
+      "status": [200],
+      "body_contains": ["后台管理"],
+      "title_regex": ["(?i)admin|后台"]
+    },
+    "remediation": "管理后台限制来源 IP，加二次认证，改默认路径。",
+    "references": ["https://example.com/notice"],
+    "repro": "浏览器访问 /admin 出现后台登录页即成立。"
+  }
+]
+```
+
+`match` 支持 `path` / `status` / `body_contains` / `body_regex` / `header_regex` / `title_regex` / `server_regex`，字段之间是“与”。条目只做单次 GET 探测，不跑破坏性 payload；状态码与内容证据同时成立判“确认”，只有内容证据判“疑似”。
+
+### 4. 远程 / 第三方库源
+把库文件地址贴进“远程 / 第三方漏洞库源”，点“同步全部”。只做只读拉取，拉下来经校验后存放在 `data\vdb\remote\`，解析不出条目会自动丢弃并报原因。
+
+结果页新增“来源”列，报告里也会标注（内置模板 / 自定义模板 / 自建库：文件名 / 远程库）。
 
 ## 报告
 

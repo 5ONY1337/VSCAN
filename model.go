@@ -37,6 +37,11 @@ func (m *findingModel) Value(row, col int) interface{} {
 		return fmt.Sprintf("%.1f", f.CVSS)
 	case 7:
 		return f.State
+	case 8:
+		if f.Source == "" {
+			return "内置模板"
+		}
+		return f.Source
 	}
 	return ""
 }

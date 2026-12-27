@@ -7,9 +7,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   windows:
     runs-on: ubuntu-latest
@@ -36,6 +33,7 @@ jobs:
       - name: Build Win7 (amd64 + 386)
         env:
           GO120: /tmp/go120/bin/go
+          GVI: ${{ github.workspace }}/$(go env GOPATH)/bin/goversioninfo
         run: |
           export GVI="$(go env GOPATH)/bin/goversioninfo"
           bash build-win7.sh
@@ -43,7 +41,8 @@ jobs:
       - name: Checksums
         run: |
           cd dist
-          sha256sum *.exe > SHA256SUMS.txt
+          # 只给完整版出校验值：Win7 兼容线随 v0.8.0 冻结，不再随大版本更新
+          sha256sum vscan.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload artifacts
@@ -59,6 +58,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/*.exe
+            dist/vscan.exe
             dist/SHA256SUMS.txt
           generate_release_notes: true

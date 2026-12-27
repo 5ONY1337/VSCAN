@@ -12,3 +12,7 @@ reports/
 # 工具链
 vendor/
 *.log
+
+# 误编译产物
+/selftest
+/vscan

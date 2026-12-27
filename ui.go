@@ -10,6 +10,7 @@ import (
 
 	"vscan/internal/report"
 	"vscan/internal/scan"
+	"vscan/internal/vdb"
 
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
@@ -68,6 +69,19 @@ type mainUI struct {
 	ckShot    *walk.CheckBox
 	tePreview *walk.TextEdit
 
+	// 漏洞库页
+	lbTplStat    *walk.Label
+	lbLibStat    *walk.Label
+	lbWarnStat   *walk.Label
+	lbTplList    *walk.ListBox
+	lbLibList    *walk.ListBox
+	lbRemoteList *walk.ListBox
+	ckVDB        *walk.CheckBox
+	leVDBProbe   *walk.LineEdit
+	leRemote     *walk.LineEdit
+	lbSyncInfo   *walk.Label
+	vdbCfg       vdb.Config
+
 	// 状态栏
 	lbStatus *walk.Label
 	lbPath   *walk.Label
@@ -113,6 +127,7 @@ func (ui *mainUI) create() error {
 					ui.pageProgress(),
 					ui.pageResults(),
 					ui.pageReport(),
+					ui.pageVDB(),
 				},
 			},
 			Composite{
@@ -129,6 +144,9 @@ func (ui *mainUI) create() error {
 		return err
 	}
 	ui.lbPath.SetText("数据目录：" + ui.dataDir)
+	ui.vdbCfg = vdb.LoadConfig(ui.dataDir)
+	_ = ui.vdbCfg.EnsureDirs(ui.dataDir)
+	ui.refreshVDB()
 	ui.refreshPortHint()
 	if ui.osText != "" {
 		ui.setStatus("就绪 ｜ " + ui.osText + " ｜ 管理员：" + map[bool]string{true: "是", false: "否"}[ui.admin])
@@ -306,6 +324,7 @@ func (ui *mainUI) pageResults() TabPage {
 					{Title: "CVE / 模板", Width: 170},
 					{Title: "CVSS", Width: 60},
 					{Title: "状态", Width: 70},
+					{Title: "来源", Width: 150},
 				},
 				Model: ui.model,
 			},
@@ -361,6 +380,85 @@ func (ui *mainUI) pageReport() TabPage {
 				MinSize:  Size{Height: 300},
 				Font:     Font{Family: "Consolas", PointSize: 9},
 			},
+		},
+	}
+}
+
+func (ui *mainUI) pageVDB() TabPage {
+	return TabPage{
+		Title:  "漏洞库",
+		Layout: VBox{},
+		Children: []Widget{
+			GroupBox{
+				Title:  "自定义 nuclei 模板（自己的模板或第三方 POC 转换产物）",
+				Layout: VBox{},
+				Children: []Widget{
+					Label{AssignTo: &ui.lbTplStat, Text: "-"},
+					ListBox{AssignTo: &ui.lbTplList, MinSize: Size{Height: 70}},
+					Composite{
+						Layout: HBox{},
+						Children: []Widget{
+							PushButton{Text: "添加目录", OnClicked: ui.onAddTplDir},
+							PushButton{Text: "添加文件", OnClicked: ui.onAddTplFile},
+							PushButton{Text: "导入 POC 目录", OnClicked: ui.onImportPOCDir},
+							PushButton{Text: "导入 POC 压缩包", OnClicked: ui.onImportPOCZip},
+							PushButton{Text: "移除选中", OnClicked: ui.onRemoveTpl},
+							PushButton{Text: "打开模板目录", OnClicked: ui.onOpenTplDir},
+							HSpacer{},
+						},
+					},
+				},
+			},
+			GroupBox{
+				Title:  "自建漏洞库（JSON / YAML / JSONL，按路径与响应特征判定）",
+				Layout: VBox{},
+				Children: []Widget{
+					Label{AssignTo: &ui.lbLibStat, Text: "-"},
+					ListBox{AssignTo: &ui.lbLibList, MinSize: Size{Height: 70}},
+					Composite{
+						Layout: HBox{},
+						Children: []Widget{
+							PushButton{Text: "添加文件", OnClicked: ui.onAddLibFile},
+							PushButton{Text: "添加目录", OnClicked: ui.onAddLibDir},
+							PushButton{Text: "生成示例条目", OnClicked: ui.onGenSample},
+							PushButton{Text: "移除选中", OnClicked: ui.onRemoveLib},
+							PushButton{Text: "打开库目录", OnClicked: ui.onOpenLibDir},
+							HSpacer{},
+						},
+					},
+					Label{AssignTo: &ui.lbWarnStat, Text: ""},
+				},
+			},
+			GroupBox{
+				Title:  "远程 / 第三方漏洞库源",
+				Layout: VBox{},
+				Children: []Widget{
+					Composite{
+						Layout: HBox{},
+						Children: []Widget{
+							Label{Text: "地址"},
+							LineEdit{AssignTo: &ui.leRemote, MinSize: Size{Width: 520}},
+							PushButton{Text: "添加", OnClicked: ui.onAddRemote},
+							PushButton{Text: "同步全部", OnClicked: ui.onSyncRemote},
+							PushButton{Text: "移除选中", OnClicked: ui.onRemoveRemote},
+						},
+					},
+					ListBox{AssignTo: &ui.lbRemoteList, MinSize: Size{Height: 54}},
+					Label{AssignTo: &ui.lbSyncInfo, Text: ""},
+				},
+			},
+			GroupBox{
+				Title:  "扫描时行为",
+				Layout: Grid{Columns: 2},
+				Children: []Widget{
+					CheckBox{AssignTo: &ui.ckVDB, Text: "启用自建库被动匹配（每服务最多发 N 个 GET，命中附证据）",
+						OnCheckedChanged: func() { ui.vdbSave() }},
+					LineEdit{AssignTo: &ui.leVDBProbe, Text: "200", OnEditingFinished: ui.vdbSave},
+					Label{Text: "提示：库条目只做单次 GET 探测，不做破坏性验证；不确定的条目会被标为“疑似”。"},
+					HSpacer{},
+				},
+			},
+			VSpacer{},
 		},
 	}
 }
@@ -500,6 +598,11 @@ func (ui *mainUI) onStart() {
 		RateLimit:   rate,
 		IncludeInfo: ui.ckInfo.Checked(),
 		Depth:       ui.depthFromIndex(ui.cbDepth.CurrentIndex()),
+
+		UserTemplateDirs: ui.vdbCfg.EffectiveTemplateDirs(),
+		VDBEnabled:       ui.vdbCfg.UseOnScan && ui.ckVDB.Checked(),
+		VDBDirs:          ui.vdbCfg.EffectiveLibraryDirs(ui.dataDir),
+		VDBMaxProbes:     ui.vdbCfg.MaxProbesPerHost,
 	}
 	eng, err := scan.NewEngine(opts, ui.dataDir, func(s string) {
 		if ui.mw != nil {
@@ -666,7 +769,21 @@ func (ui *mainUI) onUpdateLib() {
 			})
 			return
 		}
-		ui.mw.Synchronize(func() { ui.setStatus("引擎与模板库已就绪") })
+		if len(ui.vdbCfg.RemoteSources) > 0 {
+			ui.mw.Synchronize(func() { ui.setStatus("同步远程漏洞库…") })
+			res := vdb.SyncRemote(ui.vdbCfg.RemoteSources, ui.dataDir, func(s string) {
+				ui.mw.Synchronize(func() { ui.logf("%s", s) })
+			})
+			for _, f := range res.Failures {
+				ui.mw.Synchronize(func() { ui.logf("  ✗ %s", f) })
+			}
+			ui.mw.Synchronize(func() {
+				ui.vdbCfg = vdb.LoadConfig(ui.dataDir)
+				ui.refreshVDB()
+				ui.logf("远程漏洞库同步：新增 %d 条", res.Entries)
+			})
+		}
+		ui.mw.Synchronize(func() { ui.setStatus("引擎、模板库与漏洞库已就绪") })
 	}()
 }
 

@@ -40,6 +40,13 @@ func Dedupe(in []Finding) []Finding {
 
 // Triage 判定三级状态：确认 / 疑似 / 信息
 func Triage(f *Finding) {
+	// 自建库的命中状态由匹配器按“状态码 + 内容证据”判定，这里不再改写
+	if strings.HasPrefix(f.TemplateID, "vdb:") {
+		if f.State == "" {
+			f.State = "疑似"
+		}
+		return
+	}
 	tags := strings.ToLower(f.Category)
 	title := strings.ToLower(f.Title)
 	sev := f.Severity

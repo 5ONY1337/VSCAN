@@ -273,6 +273,7 @@ func buildDocx(findings []scan.Finding, masked bool) ([]byte, error) {
 			{"EPSS", epssText(v.EPSS)},
 			{"在野利用", map[bool]string{true: "是（CISA KEV）", false: "未收录"}[v.KEV]},
 			{"模板 ID", v.TemplateID},
+			{"结果来源", valueOr(v.Source, "内置模板")},
 		}, nil)
 
 		d.h2("一、漏洞概述")

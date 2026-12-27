@@ -321,3 +321,17 @@ build.sh                    交叉编译脚本
 go run ./cmd/selftest update ./data          # 下引擎和模板
 go run ./cmd/selftest 127.0.0.1 8080 ./data fast
 ```
+
+## M9：接入用户自己的 / 第三方漏洞库（v0.9.0）
+
+目标：把“只能跑内置模板”放开成三入口，同时不要求用户学 nuclei 语法。
+
+1. 新增 `internal/vdb`：条目模型（path/status/body_contains/body_regex/header_regex/title_regex/server_regex）、加载器（JSON / YAML / JSONL / `{entries:[]}` 包装）、正则编译、被动匹配器、POC 转换器、远程同步、配置持久化。
+2. 被动匹配器按条目前往目标发单次 GET，同一路径做响应缓存，避免 N 条目打 N 次；命中保留请求行与响应头/体作为复现证据。
+3. POC 转换：xray / afrog 共用 `rules` / `rule` → `request` + `expression` 结构；从 expression 抽 status / bcontains / bmatches / headers 判定，生成 nuclei raw http 模板。
+   - 踩坑：headers 写成 `- "K: V"` 序列时 nuclei 校验报 `cannot unmarshal !!seq into map[string]string`，必须输出 map。改完 `nuclei -validate` 通过。
+   - 踩坑：只带 status 的 POC 会转出“200 即命中”的模板，实测会把任意正常页判成漏洞，因此直接拒绝转换并给出原因。
+4. 引擎接入：指纹阶段后新增“漏洞库匹配”阶段（66%），与 nuclei 阶段独立；Win7 上也能跑（纯 Go，不依赖 nuclei）。
+5. 深度过滤坑：快速模式的 `-tags` 白名单会把导入模板全部过滤掉，实测命中数为 0；白名单补 `imported` 后恢复。
+6. 结果来源：nuclei 结果按 `template-path` 判定内置/自定义；库结果按条目来源标注本地文件或远程文件。结果表加“来源”列，TXT/HTML/DOCX/PDF/JSON 报告同步带出。
+7. 验证：单测（加载、非法条目、对本机 HTTP 服务的命中、转换与跳过）+ 端到端（本地 18099 服务，库命中 38.5 分，转换模板命中 56.9 分）+ `nuclei -validate` 全绿。
