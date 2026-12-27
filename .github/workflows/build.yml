@@ -36,8 +36,6 @@ jobs:
       - name: Build Win7 (amd64 + 386, 编译校验)
         env:
           GO120: /tmp/go120/bin/go
-          GOPATH: ${{ github.workspace }}/.gopath
-          GOMODCACHE: ${{ github.workspace }}/.gopath/pkg/mod
         run: |
           export GVI="$(go env GOPATH)/bin/goversioninfo"
           bash build-win7.sh
